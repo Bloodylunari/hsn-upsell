@@ -1,5 +1,4 @@
-// Vercel Serverless Function: looks up an HSN item number online via Gemini + Google Search
-// and returns a 4-pillar QA-compliant upsell card (Compliment, Bundle, 2 Benefits, Urgency).
+// Vercel Serverless Function: Free live HSN item lookup using Tavily (search) + Gemini (script).
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -14,17 +13,56 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Please provide an HSN item number." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY;
+
+  if (!tavilyKey) {
+    return res.status(500).json({
+      error: "TAVILY_API_KEY is not set yet in Vercel Environment Variables.",
+    });
+  }
+  if (!geminiKey) {
     return res.status(500).json({
       error: "GEMINI_API_KEY is not set yet in Vercel Environment Variables.",
     });
   }
 
-  const prompt = `
+  try {
+    // Step 1: Search the web for the HSN item number using Tavily (free tier).
+    const searchRes = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: tavilyKey,
+        query: `HSN item ${rawItem}`,
+        search_depth: "basic",
+        max_results: 4,
+      }),
+    });
+
+    if (!searchRes.ok) {
+      const errText = await searchRes.text();
+      return res.status(searchRes.status).json({
+        error: "Tavily search error. Check your TAVILY_API_KEY.",
+        details: errText.slice(0, 250),
+      });
+    }
+
+    const searchData = await searchRes.json();
+    const results = searchData?.results || [];
+    const contextText = results
+      .map((r, i) => `${i + 1}. ${r.title}\n${r.content}\nURL: ${r.url}`)
+      .join("\n\n");
+
+    // Step 2: Use Gemini (text-only, free tier) to build the 4-pillar upsell script.
+    const prompt = `
 You are an HSN Order Service upsell coach.
-Search online for HSN item number "${rawItem}" on hsn.com or the web to identify what the product is, its category, and its approximate price/features.
-Then recommend the single best realistic paired upsell (accessory, protection plan, refill, or matching item) and write a natural, easy-to-read live call script.
+Using these web search results for HSN item number "${rawItem}", identify the product name, category, and key features.
+
+Search Results:
+${contextText || "No exact search results found; infer politely from the item query if possible."}
+
+Then recommend the single best realistic paired upsell (accessory, protection plan, refill, or matching item) and write a natural live call script.
 
 The script MUST include all 4 HSN QA compliance pillars:
 1. Compliment the customer's choice of the main item.
@@ -32,10 +70,10 @@ The script MUST include all 4 HSN QA compliance pillars:
 3. Mention exactly 2 clear, short benefits of the upsell.
 4. Create polite urgency (limited stock, Today's Special, protection only available at checkout, or save separate shipping).
 
-Return ONLY valid JSON (no markdown, no explanation) in this exact shape:
+Return ONLY valid JSON (no markdown, no explanation):
 {
   "itemNumber": "${rawItem}",
-  "mainItem": "Exact product name found online",
+  "mainItem": "Exact product name found in search results",
   "category": "Kitchen | Beauty | Electronics | Home | Fashion | Jewelry | Health",
   "badge": "Live Lookup",
   "upsellName": "Best paired add-on or protection plan",
@@ -44,7 +82,7 @@ Return ONLY valid JSON (no markdown, no explanation) in this exact shape:
     "Short benefit 1 (under 14 words)",
     "Short benefit 2 (under 14 words)"
   ],
-  "script": "Natural 2-3 sentence spoken script containing compliment, bundle, 2 benefits, and urgency.",
+  "script": "Natural 2-3 sentence spoken script with compliment, bundle, 2 benefits, and urgency.",
   "objections": {
     "expensive": "Polite 1-2 sentence reply if customer says too expensive",
     "notNow": "Polite 1-2 sentence reply if customer says not right now",
@@ -53,43 +91,34 @@ Return ONLY valid JSON (no markdown, no explanation) in this exact shape:
 }
 `;
 
-  try {
     const endpoint =
       "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" +
-      encodeURIComponent(apiKey);
+      encodeURIComponent(geminiKey);
 
-    const response = await fetch(endpoint, {
+    const geminiRes = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: {
-          temperature: 0.4,
-        },
+        generationConfig: { temperature: 0.4 },
       }),
     });
 
-    if (!response.ok) {
-      const errText = await response.text();
-      return res.status(response.status).json({
-        error: "Gemini API error. Check your API key or quota.",
-        details: errText.slice(0, 300),
+    if (!geminiRes.ok) {
+      const errText = await geminiRes.text();
+      return res.status(geminiRes.status).json({
+        error: "Gemini API error. Check your GEMINI_API_KEY.",
+        details: errText.slice(0, 250),
       });
     }
 
-    const data = await response.json();
+    const geminiData = await geminiRes.json();
     const rawText =
-      data?.candidates?.[0]?.content?.parts
+      geminiData?.candidates?.[0]?.content?.parts
         ?.map((p) => p.text || "")
         .join("")
         .trim() || "";
 
-    if (!rawText) {
-      return res.status(502).json({ error: "No response received from AI lookup." });
-    }
-
-    // Strip optional markdown code fences before parsing JSON
     const cleaned = rawText
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
