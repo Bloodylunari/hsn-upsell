@@ -1,0 +1,15 @@
+{
+  "name": "HSN Order Service Upsell Assist",
+  "short_name": "HSN Upsell",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F7FA",
+  "theme_color": "#0077C8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
