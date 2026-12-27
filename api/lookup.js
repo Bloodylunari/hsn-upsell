@@ -68,7 +68,13 @@ The script MUST include all 4 HSN QA compliance pillars:
 1. Compliment the customer's choice of the main item.
 2. Offer to bundle the upsell with today's main order.
 3. Mention exactly 2 clear, short benefits of the upsell.
-4. Create polite urgency (limited stock, Today's Special, protection only available at checkout, or save separate shipping).
+4. Create polite urgency (limited stock, Today's Special, protection only available at checkout, or popular item that sells out quickly).
+
+STRICT COMPLIANCE RULES (avoid false promises):
+- Mention "free shipping" or a specific discount percentage ONLY if it is explicitly stated in the Search Results above for that exact item. Otherwise, do NOT mention free shipping or discounts.
+- Mention the FlexPay amount and number of payments ONLY if it is explicitly stated in the Search Results above. Never guess or invent a FlexPay amount.
+- NEVER claim items "ship together", "arrive in the same box", or "save separate shipping".
+- NEVER invent delivery dates, prices, or stock counts not shown in the Search Results.
 
 Return ONLY valid JSON (no markdown, no explanation):
 {
