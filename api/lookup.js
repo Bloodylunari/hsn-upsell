@@ -8,10 +8,15 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const rawItem = (req.query?.item || "").toString().trim();
-  if (!rawItem) {
+const rawInput = (req.query?.item || "").toString().trim();
+  if (!rawInput) {
     return res.status(400).json({ error: "Please provide an HSN item number." });
   }
+  const digitsOnly = rawInput.replace(/[^0-9]/g, "");
+  const rawItem =
+    digitsOnly.length === 6
+      ? `${digitsOnly.slice(0, 3)}-${digitsOnly.slice(3)}`
+      : rawInput;
 
   const tavilyKey = process.env.TAVILY_API_KEY;
   const geminiKey = process.env.GEMINI_API_KEY;
