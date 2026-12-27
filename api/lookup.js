@@ -37,11 +37,12 @@ const rawInput = (req.query?.item || "").toString().trim();
     const searchRes = await fetch("https://api.tavily.com/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    body: JSON.stringify({
         api_key: tavilyKey,
-        query: `HSN item ${rawItem}`,
-        search_depth: "basic",
-        max_results: 4,
+        query: `"${rawItem}"`,
+        include_domains: ["hsn.com"],
+        search_depth: "advanced",
+        max_results: 5,
       }),
     });
 
